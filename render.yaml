@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: ai-vtuber
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: GROQ_API_KEY
+        sync: false
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: TTS_PROVIDER
+        value: edge
+      - key: VTUBER_NAME
+        value: Мия

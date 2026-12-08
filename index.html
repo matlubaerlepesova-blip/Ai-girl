@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#14102a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>AI VTuber</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "/vendor/three/build/three.module.js",
+      "three/addons/": "/vendor/three/examples/jsm/",
+      "three/examples/jsm/": "/vendor/three/examples/jsm/",
+      "@pixiv/three-vrm": "/vendor/three-vrm/three-vrm.module.min.js"
+    }
+  }
+  </script>
+</head>
+<body>
+  <main id="frame" class="frame" data-bg="neon">
+    <div class="bg" id="bg"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <canvas id="stage"></canvas>
+
+    <!-- верхняя панель статуса -->
+    <header class="hud" id="hud">
+      <div class="pills">
+        <span class="pill" id="pillLive"><b class="dot"></b><span>LIVE</span></span>
+        <span class="pill" id="pillAi"><b class="dot"></b><span>AI</span></span>
+        <span class="pill" id="pillTts"><b class="dot"></b><span>TTS</span></span>
+      </div>
+      <div class="counters">
+        <span id="cViewers" title="Зрители">👁 0</span>
+        <span id="cLikes" title="Лайки">❤ 0</span>
+      </div>
+    </header>
+
+    <div class="gifts" id="gifts" aria-live="polite"></div>
+    <div class="hearts" id="hearts"></div>
+    <div class="chatfeed" id="chatfeed"></div>
+    <div class="caption" id="caption"></div>
+    <div class="banner" id="banner"></div>
+
+    <button class="gear" id="gear" aria-label="Панель управления">⚙</button>
+
+    <!-- загрузка модели -->
+    <section class="overlay" id="loading">
+      <div class="card">
+        <div class="spinner" id="spinner"></div>
+        <p id="loadText">Загрузка 3D-модели…</p>
+        <div class="bar"><i id="loadBar"></i></div>
+        <p class="err" id="loadErr" hidden></p>
+        <label class="btn" id="loadPick" hidden>Загрузить VRM / GLB<input type="file" id="modelFile" accept=".vrm,.glb,.gltf" hidden></label>
+      </div>
+    </section>
+
+    <!-- запуск звука -->
+    <section class="overlay start" id="start" hidden>
+      <button class="btn big" id="startBtn">▶ Нажмите, чтобы начать эфир со звуком</button>
+    </section>
+  </main>
+
+  <!-- панель управления -->
+  <aside class="sheet" id="panel" hidden>
+    <div class="sheet-head">
+      <b>Панель управления</b>
+      <button class="x" id="panelClose" aria-label="Закрыть">✕</button>
+    </div>
+
+    <div class="sheet-body">
+      <section id="authBox" hidden>
+        <h3>Доступ</h3>
+        <div class="row"><input id="tokenInput" type="password" placeholder="ADMIN_TOKEN" autocomplete="off"><button class="btn" id="tokenBtn">Войти</button></div>
+        <p class="hint" id="authMsg"></p>
+      </section>
+
+      <section>
+        <h3>TikTok LIVE</h3>
+        <div class="row">
+          <input id="userInput" type="text" placeholder="username без @" autocapitalize="off" autocorrect="off" spellcheck="false">
+        </div>
+        <div class="row">
+          <button class="btn primary" id="btnConnect">Подключить LIVE</button>
+          <button class="btn" id="btnDisconnect">Отключить</button>
+          <button class="btn" id="btnRestart">Перезапуск</button>
+        </div>
+        <p class="status" id="liveStatus">Не подключено</p>
+        <p class="err" id="liveErr" hidden></p>
+        <p class="hint" id="liveInfo"></p>
+      </section>
+
+      <section>
+        <h3>Статусы</h3>
+        <ul class="stat">
+          <li>LIVE: <b id="stLive">—</b></li>
+          <li>AI: <b id="stAi">—</b></li>
+          <li>TTS: <b id="stTts">—</b></li>
+          <li>Очередь: <b id="stQueue">0</b></li>
+        </ul>
+        <p class="err" id="aiErr" hidden></p>
+      </section>
+
+      <section>
+        <h3>Сообщение для ИИ</h3>
+        <textarea id="manualText" rows="2" maxlength="400" placeholder="Например: расскажи зрителям про свой день"></textarea>
+        <label class="check"><input type="checkbox" id="manualVerbatim"> Произнести дословно (без ИИ)</label>
+        <button class="btn primary" id="btnManual">Отправить</button>
+      </section>
+
+      <section>
+        <h3>Голос</h3>
+        <div class="row">
+          <button class="btn" id="btnVoice">Голос: вкл</button>
+          <button class="btn danger" id="btnStop">Остановить речь</button>
+        </div>
+        <label class="rng">Громкость <output id="oVol">100%</output><input type="range" id="rVol" min="0" max="100" value="100"></label>
+        <label class="rng">Скорость речи <output id="oRate">1.0×</output><input type="range" id="rRate" min="80" max="130" value="100"></label>
+      </section>
+
+      <section>
+        <h3>Поведение ИИ</h3>
+        <div class="row"><button class="btn" id="btnAi">ИИ: вкл</button></div>
+        <label class="rng">Скорость ответа (пауза) <output id="oDelay">8 с</output><input type="range" id="rDelay" min="2" max="40" value="8"></label>
+        <label class="rng">Частота реакций <output id="oFreq">70%</output><input type="range" id="rFreq" min="0" max="100" value="70"></label>
+      </section>
+
+      <section>
+        <h3>Сцена</h3>
+        <label class="sel">Фон
+          <select id="selBg">
+            <option value="neon">Неон</option>
+            <option value="studio">Студия</option>
+            <option value="sunset">Закат</option>
+            <option value="sakura">Сакура</option>
+            <option value="night">Ночной город</option>
+            <option value="custom">Свой фон…</option>
+          </select>
+        </label>
+        <label class="sel">Камера
+          <select id="selCam">
+            <option value="half">По пояс</option>
+            <option value="bust">Крупно</option>
+            <option value="full">Во весь рост</option>
+          </select>
+        </label>
+        <div class="row">
+          <label class="btn">Фон-картинка<input type="file" id="bgFile" accept="image/*" hidden></label>
+          <label class="btn">Другая модель<input type="file" id="modelFile2" accept=".vrm,.glb,.gltf" hidden></label>
+          <button class="btn" id="btnFull">Во весь экран</button>
+        </div>
+        <label class="check"><input type="checkbox" id="chkChat" checked> Показывать чат на экране</label>
+        <div class="row emo">
+          <button class="btn sm" data-emo="joy">Радость</button>
+          <button class="btn sm" data-emo="laugh">Смех</button>
+          <button class="btn sm" data-emo="surprise">Удивление</button>
+          <button class="btn sm" data-emo="thinking">Размышление</button>
+          <button class="btn sm" data-emo="sad">Грусть</button>
+          <button class="btn sm" data-emo="neutral">Нейтрально</button>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>
